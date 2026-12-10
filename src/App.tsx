@@ -143,7 +143,7 @@ export function App() {
         const blob = await (await fetch(previewUrl)).blob();
         const formData = new FormData();
         formData.append("file", blob, "palma.png");
-        const res = await fetch(${apiUrl}/predict, {
+        const res = await fetch(`${apiUrl}/predict`, {
           method: "POST",
           body: formData,
         });
@@ -305,3 +305,4 @@ export function App() {
 }
 
 export default App;
+
