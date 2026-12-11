@@ -103,7 +103,7 @@ export function App() {
     const total = history.length;
     const parseNum = (v: any) => parseFloat(String(v ?? '0').replace(/[^0-9.]/g, '')) || 0;
     const avgConf = (history.reduce((acc: number, item: any) => acc + parseNum(item.confidence ?? item.confianza), 0) / total).toFixed(2);
-    const avgLat = (history.reduce((acc: number, item: any) => acc + parseNum(item.latency ?? item.latencia), 0) / total).toFixed(3);
+    const avgLat = (history.reduce((acc: number, item: any) => acc + parseNum(item.latency ?? item.latencia ?? item.latencyText ?? item.time ?? item.elapsed ?? Object.values(item).find((v) => typeof v === 'string' && /\d+\.\d+\s*s$/.test(v))), 0) / total).toFixed(3);
     const counts: Record<string, number> = {};
     history.forEach((item: any) => {
       const id = String(
