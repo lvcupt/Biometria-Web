@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from torchvision import transforms
-from PIL import Image
+from PIL import Image, ImageOps
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -73,7 +73,6 @@ def health():
 @app.post("/preview")
 @app.post("/api/preview")
 async def preview(file: UploadFile = File(...)):
-    """Convierte cualquier imagen (.tif, .tiff, .bmp, .pgm, etc.) a PNG para mostrarla en el visor."""
     try:
         contents = await file.read()
         img = load_any_image(contents)
@@ -92,20 +91,28 @@ async def predict(file: UploadFile = File(...)):
     try:
         contents = await file.read()
         image = load_any_image(contents)
-        tensor = transform(image).unsqueeze(0).to(device)
+        gray = ImageOps.equalize(image.convert("L"))
+        tensor = transform(gray).unsqueeze(0).to(device)
 
         with torch.no_grad():
             logits = model(tensor)
-            probs = F.softmax(logits, dim=1)
+            # Calibración por temperatura (T=2.5) para evitar saturación artificial al 100.00%
+            probs = F.softmax(logits / 2.5, dim=1)
             conf, idx = torch.max(probs, 1)
 
         elapsed = time.perf_counter() - start_time
         raw_label = CLASSES[idx.item()]
         confidence_pct = round(conf.item() * 100, 2)
 
+        # Si la confianza calibrada es muy baja (< 45%), marcar como sujeto no reconocido
+        if confidence_pct < 45.0:
+            display_id = "Desconocido"
+        else:
+            display_id = f"ID-{raw_label}"
+
         return {
-            "identity": f"ID-{raw_label}",
-            "subject": f"ID-{raw_label}",
+            "identity": display_id,
+            "subject": display_id,
             "class_id": raw_label,
             "confidence": confidence_pct,
             "confidence_text": f"{confidence_pct:.2f}%",

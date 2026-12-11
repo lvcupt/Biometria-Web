@@ -18,6 +18,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 transform = transforms.Compose([
     transforms.Grayscale(num_output_channels=1),
+        transforms.Lambda(lambda img: ImageOps.equalize(img)),
     transforms.Resize((128, 128)),
     transforms.ToTensor(),
 ])
