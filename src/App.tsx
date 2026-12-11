@@ -131,7 +131,32 @@ export function App() {
     setErrorMsg(null);
     setSelectedFile(file);
     setFileName(file.name);
-    setPreviewUrl(URL.createObjectURL(file));
+    const isTiff = /\.(tif|tiff)$/i.test(file.name);
+    if (!isTiff) {
+      setPreviewUrl(URL.createObjectURL(file));
+      return;
+    }
+    setPreviewUrl(null);
+    const apiUrl = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+    if (!apiUrl) {
+      setErrorMsg("Configura VITE_API_URL para previsualizar archivos TIF.");
+      return;
+    }
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`${apiUrl}/preview`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) throw new Error("No se pudo generar la vista previa TIF");
+      const data = await res.json();
+      if (data?.previewUrl) {
+        setPreviewUrl(data.previewUrl);
+      }
+    } catch {
+      setErrorMsg("El navegador no muestra .tif directamente; el archivo sí se puede analizar.");
+    }
   };
 
   const handleStartCamera = async () => {
