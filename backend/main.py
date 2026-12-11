@@ -109,8 +109,8 @@ async def predict(file: UploadFile = File(...)):
             "class_id": raw_label,
             "confidence": confidence_pct,
             "confidence_text": f"{confidence_pct:.2f}%",
-            "latency": round(elapsed, 3),
-            "latency_text": f"{elapsed:.2f} s",
+            "latency": round(elapsed, 4),
+            "latency_text": f"{elapsed:.3f} s",
             "model": "CNN (128x128 Grayscale)"
         }
     except Exception as e:

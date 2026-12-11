@@ -103,10 +103,15 @@ export function App() {
     const total = history.length;
     const parseNum = (v: any) => parseFloat(String(v ?? '0').replace(/[^0-9.]/g, '')) || 0;
     const avgConf = (history.reduce((acc: number, item: any) => acc + parseNum(item.confidence ?? item.confianza), 0) / total).toFixed(2);
-    const avgLat = (history.reduce((acc: number, item: any) => acc + parseNum(item.latency ?? item.latencia), 0) / total).toFixed(2);
+    const avgLat = (history.reduce((acc: number, item: any) => acc + parseNum(item.latency ?? item.latencia), 0) / total).toFixed(3);
     const counts: Record<string, number> = {};
     history.forEach((item: any) => {
-      const id = String(item.identity ?? item.identidad ?? 'N/A');
+      const id = String(
+        item.identity ?? item.identidad ?? item.subject ?? item.predicted ??
+        item.predictedIdentity ?? item.label ?? item.class_id ??
+        Object.values(item).find((v) => typeof v === 'string' && /^(ID-)?SC\d+/i.test(v)) ??
+        'N/A'
+      );
       counts[id] = (counts[id] || 0) + 1;
     });
     const topEntry = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
@@ -436,7 +441,7 @@ export function App() {
 
               {!apiUrl && <p className="aviso">{t.noApiNotice}</p>}
               {errorMsg && (
-                <p className="aviso" style={{ color: "#ef4444" }}>
+                <p className="aviso" style={{ padding: "0.6rem 1.1rem", borderRadius: "10px", border: "1px solid rgba(239, 68, 68, 0.45)", background: "rgba(239, 68, 68, 0.12)", color: "#f87171", fontWeight: 600, cursor: "pointer" }}>
                   {errorMsg}
                 </p>
               )}
