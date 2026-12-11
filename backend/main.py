@@ -176,3 +176,15 @@ async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
         "tensorShape": list(tensor.shape),
         "latenciaMs": latencia_ms,
     }
+
+import base64
+from io import BytesIO
+
+@app.post("/preview")
+async def preview_image(file: UploadFile = File(...)):
+    raw = await file.read()
+    img = Image.open(BytesIO(raw)).convert("L").resize((128, 128))
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return {"previewUrl": f"data:image/png;base64,{b64}"}
