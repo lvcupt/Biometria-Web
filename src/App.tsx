@@ -114,7 +114,7 @@ export function App() {
       sumConf += parseNum(confVal);
 
       // Latencia: campo numérico o texto terminado en ' s'
-      const latVal = item.latency ?? item.latencia ?? item.latencyText ?? item.latenciaText ??
+      const latVal = item.latenciaSeg ?? item.latency ?? item.latencia ?? item.latencyText ?? item.latenciaText ??
         vals.find((v) => typeof v === 'string' && /^\d+\.\d+\s*s$/i.test(v.trim())) ?? 0;
       sumLat += parseNum(latVal);
 
