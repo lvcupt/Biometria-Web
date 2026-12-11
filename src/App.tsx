@@ -45,7 +45,7 @@ const COPY = {
     colLatency: "Latencia",
     colMode: "Origen",
     emptyTable: "Aún no hay análisis registrados en esta sesión.",
-    guestBadge: "Sesión de invitado",
+    guestBadge: "En línea",
     signOut: "Cerrar sesión",
     noApiNotice:
       "Sin VITE_API_URL configurado en .env.local: al analizar se mostrará un registro de prueba local hasta conectar el servidor Python.",
@@ -78,7 +78,7 @@ const COPY = {
     colLatency: "Latency",
     colMode: "Source",
     emptyTable: "No analyses recorded in this session yet.",
-    guestBadge: "Guest session",
+    guestBadge: "Online",
     signOut: "Sign out",
     noApiNotice:
       "VITE_API_URL is not set in .env.local: analyzing will log a local preview entry until the Python inference server is connected.",
@@ -356,7 +356,7 @@ export function App() {
           </nav>
 
           <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-            <span className="etiqueta etiqueta--neutra">
+            <span className="etiqueta etiqueta--neutra"><span style={{ display: "inline-block", width: "9px", height: "9px", borderRadius: "50%", backgroundColor: "#22c55e", boxShadow: "0 0 0 4px rgba(34, 197, 94, 0.22)", marginRight: "8px", verticalAlign: "middle" }} />
               {user?.email ?? t.guestBadge}
             </span>
             {user && (
