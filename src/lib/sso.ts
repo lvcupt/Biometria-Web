@@ -3,12 +3,12 @@ const COOKIE_MAX_AGE = 2592000;
 
 function getStorageKey(): string {
   const apiKey = import.meta.env.VITE_FIREBASE_API_KEY ?? "";
-  return irebase:authUser::[DEFAULT];
+  return `firebase:authUser:${apiKey}:[DEFAULT]`;
 }
 
 function getCookieDomainAttr(): string {
   const domain = (import.meta.env.VITE_SSO_COOKIE_DOMAIN ?? "").trim();
-  return domain ? ; Domain= : "";
+  return domain ? `; Domain=${domain}` : "";
 }
 
 function getSecureAttr(): string {
@@ -19,7 +19,7 @@ function getSecureAttr(): string {
 
 function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
-  const prefix = ${name}=;
+  const prefix = `${name}=`;
   const parts = document.cookie.split("; ");
   for (const part of parts) {
     if (part.startsWith(prefix)) {
@@ -35,7 +35,7 @@ export function publicarSesion(): void {
     const raw = window.localStorage.getItem(getStorageKey());
     if (!raw) return;
     const encoded = window.btoa(unescape(encodeURIComponent(raw)));
-    document.cookie = ${COOKIE_NAME}=; Path=/; Max-Age=; SameSite=Lax;
+    document.cookie = `${COOKIE_NAME}=${encoded}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax${getCookieDomainAttr()}${getSecureAttr()}`;
   } catch {
     // Ignorar errores de almacenamiento o codificación
   }
@@ -60,5 +60,5 @@ export function importarSesion(): void {
 
 export function borrarSesionCompartida(): void {
   if (typeof document === "undefined") return;
-  document.cookie = ${COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax;
+  document.cookie = `${COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${getCookieDomainAttr()}${getSecureAttr()}`;
 }
