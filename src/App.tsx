@@ -429,7 +429,7 @@ export function App() {
                 )}
 
                 {(previewUrl || cameraActive) && (
-                  <button
+                  <button style={{ padding: "0.62rem 1.15rem", borderRadius: "10px", border: "1px solid rgba(239, 68, 68, 0.45)", background: "rgba(239, 68, 68, 0.12)", color: "#f87171", fontWeight: 600, fontSize: "0.9rem", cursor: "pointer" }}
                     type="button"
                     className="btn btn--peligro"
                     onClick={handleClear}
@@ -616,7 +616,7 @@ export function App() {
                           ? `${item.confianza.toFixed(2)}%`
                           : "—"}
                       </td>
-                      <td className="num">{item.latenciaSeg.toFixed(2)} s</td>
+                      <td className="num">{item.latenciaSeg.toFixed(3)} s</td>
                       <td>
                         <span
                           className={`etiqueta ${
