@@ -278,7 +278,7 @@ export function App() {
 
         <footer className="card-footer">
           <span className="status-indicator">
-            <span className={pulse } />
+            <span className="animate-pulse" />
             {loading ? t.statusAnalyzing : t.statusReady}
           </span>
         </footer>
