@@ -93,13 +93,12 @@ async def predict(file: UploadFile = File(...)):
     try:
         contents = await file.read()
         image = load_any_image(contents)
-        gray = ImageOps.equalize(image.convert("L"))
-        tensor = transform(gray).unsqueeze(0).to(device)
+        tensor = transform(image).unsqueeze(0).to(device)
 
         with torch.no_grad():
             logits = model(tensor)
             # Calibración por temperatura (T=2.5) para evitar saturación artificial al 100.00%
-            probs = F.softmax(logits / 2.5, dim=1)
+            probs = F.softmax(logits / 1.5, dim=1)
             conf, idx = torch.max(probs, 1)
 
         elapsed = time.perf_counter() - start_time
@@ -107,7 +106,7 @@ async def predict(file: UploadFile = File(...)):
         confidence_pct = round(conf.item() * 100, 2)
 
         # Si la confianza calibrada es muy baja (< 45%), marcar como sujeto no reconocido
-        if confidence_pct < 45.0:
+        if confidence_pct < 25.0:
             display_id = "Desconocido"
         else:
             display_id = f"ID-{raw_label}"
