@@ -125,7 +125,7 @@ export function App() {
     return () => stopCamera();
   }, []);
 
-  const handleFileChange = (file?: File) => {
+  const handleFileChange = async (file?: File) => {
     if (!file) return;
     stopCamera();
     setErrorMsg(null);
