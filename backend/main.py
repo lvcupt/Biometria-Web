@@ -10,6 +10,8 @@ from PIL import Image, ImageOps
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from train_cnn import BiometriaCNN
 
 app = FastAPI(title="API Reconocimiento Biométrico - LVC UPT")
