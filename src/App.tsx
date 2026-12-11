@@ -102,23 +102,34 @@ export function App() {
     if (!history || history.length === 0) return null;
     const total = history.length;
     const parseNum = (v: any) => parseFloat(String(v ?? '0').replace(/[^0-9.]/g, '')) || 0;
-    const avgConf = (history.reduce((acc: number, item: any) => acc + parseNum(item.confidence ?? item.confianza), 0) / total).toFixed(2);
-    const avgLat = (history.reduce((acc: number, item: any) => acc + parseNum(item.latency ?? item.latencia ?? item.latencyText ?? item.time ?? item.elapsed ?? Object.values(item).find((v) => typeof v === 'string' && /\d+\.\d+\s*s$/.test(v))), 0) / total).toFixed(3);
+
+    let sumConf = 0;
+    let sumLat = 0;
     const counts: Record<string, number> = {};
+
     history.forEach((item: any) => {
-      const id = String(
-        item.identity ?? item.identidad ?? item.subject ?? item.predicted ??
-        item.predictedIdentity ?? item.label ?? item.class_id ??
-        Object.values(item).find((v) => typeof v === 'string' && /^(ID-)?SC\d+/i.test(v)) ??
-        'N/A'
-      );
-      counts[id] = (counts[id] || 0) + 1;
+      const vals = Object.values(item);
+      // Confianza: campo con '%' o propiedad confidence/confianza
+      const confVal = item.confidence ?? item.confianza ?? vals.find((v) => typeof v === 'string' && v.includes('%')) ?? 0;
+      sumConf += parseNum(confVal);
+
+      // Latencia: campo numérico o texto terminado en ' s'
+      const latVal = item.latency ?? item.latencia ?? item.latencyText ?? item.latenciaText ??
+        vals.find((v) => typeof v === 'string' && /^\d+\.\d+\s*s$/i.test(v.trim())) ?? 0;
+      sumLat += parseNum(latVal);
+
+      // Identidad: campo identity/identidad o texto que empiece con ID- / SC / Desconocido / Unknown
+      const idVal = item.identity ?? item.identidad ?? item.identidadPredicha ?? item.subject ??
+        vals.find((v) => typeof v === 'string' && /^(ID-|SC\d+|Desconocido|Unknown)/i.test(v.trim())) ?? 'N/A';
+      const idStr = String(idVal);
+      counts[idStr] = (counts[idStr] || 0) + 1;
     });
+
     const topEntry = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
     return {
       total,
-      avgConf,
-      avgLat,
+      avgConf: (sumConf / total).toFixed(2),
+      avgLat: (sumLat / total).toFixed(3),
       topId: topEntry ? `${topEntry[0]} (${topEntry[1]}/${total})` : 'N/A'
     };
   })();;
