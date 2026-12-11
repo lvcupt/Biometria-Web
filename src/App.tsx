@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth, cerrarSesionGlobal } from "./lib/firebase";
+import * as XLSX from "xlsx";
 import "./App.css";
 
 type Lang = "es" | "en";
@@ -20,23 +21,24 @@ const COPY = {
     brand: "LVC · UPT",
     backHome: "← Inicio",
     eyebrow: "Laboratorio de Visión por Computadora · Plugin Biométrico",
-    title: "Reconocimiento Biométrico de Palma (NIR)",
+    title: "Reconocimiento Biométrico",
     subtitle:
-      "Preprocesamiento Wavelet DWT (Nivel 2) y clasificación mediante Red Neuronal Convolucional sobre imágenes normalizadas a 128×128 px.",
+      "Identificación de sujetos mediante Red Neuronal Convolucional (CNN) sobre muestras biométricas normalizadas a 128×128 px en escala de grises.",
     controlTitle: "Control de captura",
     readyBadge: "Listo",
     analyzingBadge: "Procesando",
     uploadStrong: "Arrastra una imagen o haz clic para seleccionar",
-    uploadHint: "PNG, JPG o TIF · Espectro NIR (128×128 px)",
+    uploadHint: "PNG, JPG, TIF, BMP o WEBP · Escala de grises (128×128 px)",
     cameraBtn: "Usar cámara web",
     captureBtn: "Capturar palma",
     analyzeBtn: "Analizar identidad",
     clearBtn: "Limpiar",
-    previewTitle: "Visor óptico",
+    previewTitle: "Visor biométrico",
     previewEmpty: "Selecciona una imagen o activa la cámara para visualizarla",
     statusReady: "Modelo listo.",
     statusAnalyzing: "Ejecutando Wavelet DWT e inferencia CNN...",
     tableTitle: "Historial de análisis",
+    exportBtn: "Exportar a Excel",
     colFile: "Muestra",
     colSubject: "Identidad predicha",
     colConfidence: "Confianza (Softmax)",
@@ -59,7 +61,7 @@ const COPY = {
     readyBadge: "Ready",
     analyzingBadge: "Processing",
     uploadStrong: "Drag an image or click to browse",
-    uploadHint: "PNG, JPG or TIF · NIR Spectrum (128×128 px)",
+    uploadHint: "PNG, JPG, TIF, BMP or WEBP · Grayscale (128×128 px)",
     cameraBtn: "Use webcam",
     captureBtn: "Capture palm",
     analyzeBtn: "Analyze identity",
@@ -69,6 +71,7 @@ const COPY = {
     statusReady: "Model ready.",
     statusAnalyzing: "Running Wavelet DWT and CNN inference...",
     tableTitle: "Analysis history",
+    exportBtn: "Export to Excel",
     colFile: "Sample",
     colSubject: "Predicted identity",
     colConfidence: "Confidence (Softmax)",
@@ -93,6 +96,27 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [history, setHistory] = useState<PredictionRecord[]>([]);
+  const [showStats, setShowStats] = useState(false);
+
+  const computedStats = (() => {
+    if (!history || history.length === 0) return null;
+    const total = history.length;
+    const parseNum = (v: any) => parseFloat(String(v ?? '0').replace(/[^0-9.]/g, '')) || 0;
+    const avgConf = (history.reduce((acc: number, item: any) => acc + parseNum(item.confidence ?? item.confianza), 0) / total).toFixed(2);
+    const avgLat = (history.reduce((acc: number, item: any) => acc + parseNum(item.latency ?? item.latencia), 0) / total).toFixed(2);
+    const counts: Record<string, number> = {};
+    history.forEach((item: any) => {
+      const id = String(item.identity ?? item.identidad ?? 'N/A');
+      counts[id] = (counts[id] || 0) + 1;
+    });
+    const topEntry = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return {
+      total,
+      avgConf,
+      avgLat,
+      topId: topEntry ? `${topEntry[0]} (${topEntry[1]}/${total})` : 'N/A'
+    };
+  })();;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -155,7 +179,8 @@ export function App() {
         setPreviewUrl(data.previewUrl);
       }
     } catch {
-      setErrorMsg("El navegador no muestra .tif directamente; el archivo sí se puede analizar.");
+      setErrorMsg('');
+      (async () => { try { const fd = new FormData(); fd.append('file', file); const r = await fetch(`${apiUrl}/preview`, { method: 'POST', body: fd }); if (r.ok) { const u = URL.createObjectURL(await r.blob()); setPreviewUrl(u); } } catch (e) {} })();
     }
   };
 
@@ -209,6 +234,35 @@ export function App() {
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+  };
+
+  const handleExportExcel = () => {
+    if (history.length === 0) return;
+
+    const rows = history.map((item, idx) => ({
+      "#": idx + 1,
+      Muestra: item.archivo,
+      "Identidad predicha": item.sujeto,
+      "Confianza (%)": Number(item.confianza.toFixed(2)),
+      "Latencia (s)": Number(item.latenciaSeg.toFixed(3)),
+      Origen: item.modo,
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet["!cols"] = [
+      { wch: 5 },
+      { wch: 28 },
+      { wch: 20 },
+      { wch: 16 },
+      { wch: 14 },
+      { wch: 16 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Resultados_NIR");
+
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    XLSX.writeFile(workbook, `Biometria_NIR_${stamp}.xlsx`);
   };
 
   const handleAnalyze = async () => {
@@ -441,14 +495,91 @@ export function App() {
         {/* Tabla de resultados */}
         <section className="tarjeta">
           <div className="tarjeta__cabecera">
-            <span>{t.tableTitle}</span>
-            <span className="etiqueta etiqueta--neutra">
-              {history.length}
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <span>{t.tableTitle}</span>
+              <span className="etiqueta etiqueta--neutra">
+                {history.length}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setShowStats((prev) => !prev)}
+                disabled={history.length === 0}
+                style={{
+                  padding: '0.55rem 1rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(124, 133, 255, 0.45)',
+                  background: showStats ? 'rgba(91, 91, 214, 0.28)' : 'rgba(91, 91, 214, 0.12)',
+                  color: 'inherit',
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
+                  cursor: history.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: history.length === 0 ? 0.5 : 1
+                }}
+              >
+                Calcular
+              </button>
+              <button
+                type="button"
+                onClick={() => { setHistory([]); setShowStats(false); }}
+                disabled={history.length === 0}
+                style={{
+                  padding: '0.55rem 1rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(239, 68, 68, 0.45)',
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  color: '#f87171',
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
+                  cursor: history.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: history.length === 0 ? 0.5 : 1
+                }}
+              >
+                Borrar
+              </button>
+              <button
+              type="button"
+              className="btn"
+              onClick={handleExportExcel}
+              disabled={history.length === 0}
+            >
+              {t.exportBtn}
+            </button>
+            </div>
           </div>
 
           <div className="tabla-contenedor">
-            <table className="tabla">
+            {showStats && computedStats && (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            gap: '0.9rem',
+            padding: '1rem',
+            marginBottom: '1rem',
+            borderRadius: '12px',
+            background: 'rgba(91, 91, 214, 0.08)',
+            border: '1px solid rgba(124, 133, 255, 0.25)'
+          }}>
+            <div>
+              <div style={{ fontSize: '0.72rem', opacity: 0.7, textTransform: 'uppercase' }}>Muestras analizadas</div>
+              <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{computedStats.total}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.72rem', opacity: 0.7, textTransform: 'uppercase' }}>Confianza promedio</div>
+              <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{computedStats.avgConf}%</div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.72rem', opacity: 0.7, textTransform: 'uppercase' }}>Latencia promedio</div>
+              <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{computedStats.avgLat} s</div>
+            </div>
+            <div>
+              <div style={{ fontSize: '0.72rem', opacity: 0.7, textTransform: 'uppercase' }}>Sujeto predominante</div>
+              <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{computedStats.topId}</div>
+            </div>
+          </div>
+        )}
+        <table className="tabla">
               <thead>
                 <tr>
                   <th>{t.colFile}</th>
