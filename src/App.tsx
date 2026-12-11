@@ -6,53 +6,79 @@ import "./App.css";
 type Lang = "es" | "en";
 type Theme = "dark" | "light";
 
-interface PredictionResult {
+interface PredictionRecord {
+  id: string;
+  archivo: string;
   sujeto: string;
   confianza: number;
-  latenciaMs: number;
-  espectro: string;
+  latenciaSeg: number;
+  modo: "API" | "Demo local";
 }
 
 const COPY = {
   es: {
-    lab: "Laboratorio de Visión por Computadora · UPT",
+    brand: "LVC · UPT",
+    backHome: "← Inicio",
+    eyebrow: "Laboratorio de Visión por Computadora · Plugin Biométrico",
     title: "Reconocimiento Biométrico de Palma (NIR)",
     subtitle:
-      "Preprocesamiento Wavelet DWT (Nivel 2) + Red Neuronal Convolucional (128×128 px)",
-    statusReady: "Modelo listo.",
-    statusAnalyzing: "Procesando transformada Wavelet e inferencia CNN...",
-    uploadBtn: "Subir imagen de palma",
+      "Preprocesamiento Wavelet DWT (Nivel 2) y clasificación mediante Red Neuronal Convolucional sobre imágenes normalizadas a 128×128 px.",
+    controlTitle: "Control de captura",
+    readyBadge: "Listo",
+    analyzingBadge: "Procesando",
+    uploadStrong: "Arrastra una imagen o haz clic para seleccionar",
+    uploadHint: "PNG, JPG o TIF · Espectro NIR (128×128 px)",
     cameraBtn: "Usar cámara web",
-    captureBtn: "Capturar muestra",
+    captureBtn: "Capturar palma",
     analyzeBtn: "Analizar identidad",
-    demoBtn: "Probar muestra NIR",
-    resultTitle: "Resultado de identificación",
-    subjectLabel: "Identidad predicha",
-    confidenceLabel: "Confianza (Softmax)",
-    latencyLabel: "Tiempo de respuesta",
-    guestBadge: "Sesión pública / invitado",
+    clearBtn: "Limpiar",
+    previewTitle: "Visor óptico",
+    previewEmpty: "Selecciona una imagen o activa la cámara para visualizarla",
+    statusReady: "Modelo listo.",
+    statusAnalyzing: "Ejecutando Wavelet DWT e inferencia CNN...",
+    tableTitle: "Historial de análisis",
+    colFile: "Muestra",
+    colSubject: "Identidad predicha",
+    colConfidence: "Confianza (Softmax)",
+    colLatency: "Latencia",
+    colMode: "Origen",
+    emptyTable: "Aún no hay análisis registrados en esta sesión.",
+    guestBadge: "Sesión de invitado",
     signOut: "Cerrar sesión",
-    dropHint: "Selecciona una imagen JPG/PNG o activa la cámara dentro del visor óptico",
+    noApiNotice:
+      "Sin VITE_API_URL configurado en .env.local: al analizar se mostrará un registro de prueba local hasta conectar el servidor Python.",
   },
   en: {
-    lab: "Computer Vision Laboratory · UPT",
+    brand: "LVC · UPT",
+    backHome: "← Home",
+    eyebrow: "Computer Vision Laboratory · Biometric Plugin",
     title: "Palmprint Biometric Recognition (NIR)",
     subtitle:
-      "Wavelet DWT Preprocessing (Level 2) + Convolutional Neural Network (128×128 px)",
-    statusReady: "Model ready.",
-    statusAnalyzing: "Running Wavelet transform and CNN inference...",
-    uploadBtn: "Upload palm image",
+      "Wavelet DWT preprocessing (Level 2) and Convolutional Neural Network classification over 128×128 px normalized images.",
+    controlTitle: "Capture control",
+    readyBadge: "Ready",
+    analyzingBadge: "Processing",
+    uploadStrong: "Drag an image or click to browse",
+    uploadHint: "PNG, JPG or TIF · NIR Spectrum (128×128 px)",
     cameraBtn: "Use webcam",
-    captureBtn: "Capture sample",
+    captureBtn: "Capture palm",
     analyzeBtn: "Analyze identity",
-    demoBtn: "Try NIR sample",
-    resultTitle: "Identification result",
-    subjectLabel: "Predicted identity",
-    confidenceLabel: "Confidence (Softmax)",
-    latencyLabel: "Response time",
-    guestBadge: "Public / guest session",
+    clearBtn: "Clear",
+    previewTitle: "Optical viewfinder",
+    previewEmpty: "Select an image or enable the camera to preview it",
+    statusReady: "Model ready.",
+    statusAnalyzing: "Running Wavelet DWT and CNN inference...",
+    tableTitle: "Analysis history",
+    colFile: "Sample",
+    colSubject: "Predicted identity",
+    colConfidence: "Confidence (Softmax)",
+    colLatency: "Latency",
+    colMode: "Source",
+    emptyTable: "No analyses recorded in this session yet.",
+    guestBadge: "Guest session",
     signOut: "Sign out",
-    dropHint: "Select a JPG/PNG image or enable the webcam inside the optical viewfinder",
+    noApiNotice:
+      "VITE_API_URL is not set in .env.local: analyzing will log a local preview entry until the Python inference server is connected.",
   },
 };
 
@@ -60,17 +86,23 @@ export function App() {
   const [lang, setLang] = useState<Lang>("es");
   const [theme, setTheme] = useState<Theme>("dark");
   const [user, setUser] = useState<User | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileName, setFileName] = useState<string>("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<PredictionResult | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [history, setHistory] = useState<PredictionRecord[]>([]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const t = COPY[lang];
+  const apiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
+    const root = document.documentElement;
+    root.classList.toggle("dark", theme === "dark");
+    root.setAttribute("data-theme", theme);
   }, [theme]);
 
   useEffect(() => {
@@ -89,11 +121,25 @@ export function App() {
     setCameraActive(false);
   };
 
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
+  const handleFileChange = (file?: File) => {
+    if (!file) return;
+    stopCamera();
+    setErrorMsg(null);
+    setSelectedFile(file);
+    setFileName(file.name);
+    setPreviewUrl(URL.createObjectURL(file));
+  };
+
   const handleStartCamera = async () => {
+    setErrorMsg(null);
     try {
-      setResult(null);
-      setPreviewUrl(null);
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      setPreviewUrl(null);
+      setSelectedFile(null);
       setCameraActive(true);
       requestAnimationFrame(() => {
         if (videoRef.current) {
@@ -101,10 +147,10 @@ export function App() {
         }
       });
     } catch {
-      alert(
+      setErrorMsg(
         lang === "es"
           ? "No se pudo acceder a la cámara web."
-          : "Could not access webcam."
+          : "Could not access the webcam."
       );
     }
   };
@@ -112,192 +158,345 @@ export function App() {
   const handleCaptureFrame = () => {
     if (!videoRef.current) return;
     const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth || 320;
-    canvas.height = videoRef.current.videoHeight || 240;
+    canvas.width = 128;
+    canvas.height = 128;
     const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      setPreviewUrl(canvas.toDataURL("image/png"));
-    }
-    stopCamera();
+    if (!ctx) return;
+    ctx.drawImage(videoRef.current, 0, 0, 128, 128);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const capturedFile = new File([blob], "captura_palma_nir.png", {
+        type: "image/png",
+      });
+      stopCamera();
+      setSelectedFile(capturedFile);
+      setFileName(capturedFile.name);
+      setPreviewUrl(URL.createObjectURL(capturedFile));
+    }, "image/png");
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleClear = () => {
     stopCamera();
-    setResult(null);
-    setPreviewUrl(URL.createObjectURL(file));
+    setSelectedFile(null);
+    setFileName("");
+    setPreviewUrl(null);
+    setErrorMsg(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
   const handleAnalyze = async () => {
-    if (!previewUrl) return;
+    if (!selectedFile && !previewUrl) return;
     setLoading(true);
-    setResult(null);
-
-    const apiUrl = import.meta.env.VITE_API_URL;
+    setErrorMsg(null);
     const start = performance.now();
 
     try {
-      if (apiUrl) {
-        const blob = await (await fetch(previewUrl)).blob();
+      if (apiUrl && selectedFile) {
         const formData = new FormData();
-        formData.append("file", blob, "palma.png");
+        formData.append("file", selectedFile);
+
         const res = await fetch(`${apiUrl}/predict`, {
           method: "POST",
           body: formData,
         });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
         const data = await res.json();
-        setResult({
-          sujeto: data.sujeto ?? "Sujeto_UPT_014",
-          confianza: data.confianza ?? 98.6,
-          latenciaMs: Math.round(performance.now() - start),
-          espectro: "NIR · DWT db2",
-        });
+        const elapsed = (performance.now() - start) / 1000;
+
+        setHistory((prev) => [
+          {
+            id: crypto.randomUUID(),
+            archivo: fileName || "muestra.png",
+            sujeto: String(data.sujeto ?? data.identity ?? "Desconocido"),
+            confianza: Number(data.confianza ?? data.confidence ?? 0),
+            latenciaSeg: Number(
+              data.latenciaMs ? data.latenciaMs / 1000 : elapsed
+            ),
+            modo: "API",
+          },
+          ...prev,
+        ]);
       } else {
-        await new Promise((r) => setTimeout(r, 900));
-        setResult({
-          sujeto: "ID-0142 (UPHK / UPT-NIR)",
-          confianza: 98.6,
-          latenciaMs: Math.round(performance.now() - start),
-          espectro: "NIR 850 nm · Wavelet Nivel 2",
-        });
+        await new Promise((r) => setTimeout(r, 450));
+        const elapsed = (performance.now() - start) / 1000;
+        setHistory((prev) => [
+          {
+            id: crypto.randomUUID(),
+            archivo: fileName || "muestra_local.png",
+            sujeto: "Pendiente de backend (VITE_API_URL)",
+            confianza: 0,
+            latenciaSeg: elapsed,
+            modo: "Demo local",
+          },
+          ...prev,
+        ]);
       }
+    } catch {
+      setErrorMsg(
+        lang === "es"
+          ? "Error al conectar con el servicio de inferencia. Verifica VITE_API_URL."
+          : "Failed to reach the inference service. Check VITE_API_URL."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="page-wrapper">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-dot" />
-          <span>LVC-UPT</span>
-        </div>
-        <div className="session-pill">
-          <span>{user?.email ?? t.guestBadge}</span>
-          {user && (
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => cerrarSesionGlobal()}
-            >
-              {t.signOut}
-            </button>
-          )}
-        </div>
-      </header>
+    <div className="app-shell">
+      <div className="contenedor">
+        {/* Barra superior estilo UI Kit */}
+        <header className="barra-superior">
+          <nav className="barra" aria-label="Navegación">
+            <span className="barra__marca">{t.brand}</span>
+            <a className="barra__enlace" href="https://lvcupt.cloud">
+              {t.backHome}
+            </a>
+          </nav>
 
-      <main className="main-card">
-        <p className="eyebrow">{t.lab}</p>
-        <h1 className="title">{t.title}</h1>
-        <p className="subtitle">{t.subtitle}</p>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+            <span className="etiqueta etiqueta--neutra">
+              {user?.email ?? t.guestBadge}
+            </span>
+            {user && (
+              <button
+                type="button"
+                className="btn btn--contorno"
+                onClick={() => cerrarSesionGlobal()}
+              >
+                {t.signOut}
+              </button>
+            )}
+          </div>
+        </header>
 
-        <div className="viewfinder">
-          <span className="corner tl" />
-          <span className="corner tr" />
-          <span className="corner bl" />
-          <span className="corner br" />
+        {/* Encabezado principal */}
+        <section className="hero">
+          <p className="eyebrow">{t.eyebrow}</p>
+          <h1 className="hero__titulo">{t.title}</h1>
+          <p className="hero__subtitulo">{t.subtitle}</p>
+        </section>
 
-          {cameraActive ? (
-            <video ref={videoRef} autoPlay playsInline className="media-preview" />
-          ) : previewUrl ? (
-            <img src={previewUrl} alt="Muestra biométrica" className="media-preview" />
-          ) : (
-            <p className="placeholder-text">{t.dropHint}</p>
-          )}
-        </div>
+        {/* Tarjetas de Control y Visor */}
+        <section className="rejilla-principal">
+          <div className="tarjeta">
+            <div className="tarjeta__cabecera">
+              <span>{t.controlTitle}</span>
+              <span className="etiqueta">
+                {loading ? t.analyzingBadge : t.readyBadge}
+              </span>
+            </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={handleFileChange}
-        />
+            <div className="tarjeta__cuerpo">
+              <label
+                className="subida"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleFileChange(e.dataTransfer.files?.[0]);
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => handleFileChange(e.target.files?.[0])}
+                />
+                <span style={{ fontSize: "1.4rem", color: "var(--brand-500)" }}>
+                  ＋
+                </span>
+                <strong>{t.uploadStrong}</strong>
+                <span>{t.uploadHint}</span>
+              </label>
 
-        <div className="actions-row">
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {t.uploadBtn}
-          </button>
+              <div className="fila-botones">
+                <button
+                  type="button"
+                  className="btn btn--primario"
+                  disabled={(!selectedFile && !previewUrl) || loading}
+                  onClick={handleAnalyze}
+                >
+                  {t.analyzeBtn}
+                </button>
 
-          {!cameraActive ? (
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={handleStartCamera}
-            >
-              {t.cameraBtn}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn primary"
-              onClick={handleCaptureFrame}
-            >
-              {t.captureBtn}
-            </button>
-          )}
+                {!cameraActive ? (
+                  <button
+                    type="button"
+                    className="btn btn--contorno"
+                    onClick={handleStartCamera}
+                  >
+                    {t.cameraBtn}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--contorno"
+                    onClick={handleCaptureFrame}
+                  >
+                    {t.captureBtn}
+                  </button>
+                )}
 
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!previewUrl || loading}
-            onClick={handleAnalyze}
-          >
-            {t.analyzeBtn}
-          </button>
-        </div>
-
-        {result && (
-          <section className="result-box">
-            <h2>{t.resultTitle}</h2>
-            <div className="metrics-grid">
-              <div>
-                <span className="metric-label">{t.subjectLabel}</span>
-                <strong className="metric-value">{result.sujeto}</strong>
+                {(previewUrl || cameraActive) && (
+                  <button
+                    type="button"
+                    className="btn btn--peligro"
+                    onClick={handleClear}
+                  >
+                    {t.clearBtn}
+                  </button>
+                )}
               </div>
-              <div>
-                <span className="metric-label">{t.confidenceLabel}</span>
-                <strong className="metric-value">{result.confianza.toFixed(2)}%</strong>
-              </div>
-              <div>
-                <span className="metric-label">{t.latencyLabel}</span>
-                <strong className="metric-value">
-                  {(result.latenciaMs / 1000).toFixed(2)} s
-                </strong>
+
+              {!apiUrl && <p className="aviso">{t.noApiNotice}</p>}
+              {errorMsg && (
+                <p className="aviso" style={{ color: "#ef4444" }}>
+                  {errorMsg}
+                </p>
+              )}
+            </div>
+
+            <div className="tarjeta__pie">
+              <span className="estado-linea">
+                <span
+                  className={`punto-estado ${
+                    loading ? "punto-estado--cargando animate-pulse" : ""
+                  }`}
+                />
+                {loading ? t.statusAnalyzing : t.statusReady}
+              </span>
+              {fileName && <span>{fileName}</span>}
+            </div>
+          </div>
+
+          <div className="tarjeta">
+            <div className="tarjeta__cabecera">
+              <span>{t.previewTitle}</span>
+              <span className="etiqueta etiqueta--neutra">128 × 128 px</span>
+            </div>
+
+            <div className="tarjeta__cuerpo">
+              <div className="visor">
+                <span className="visor__esquina visor__esquina--tl" />
+                <span className="visor__esquina visor__esquina--tr" />
+                <span className="visor__esquina visor__esquina--bl" />
+                <span className="visor__esquina visor__esquina--br" />
+
+                {cameraActive ? (
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="visor__video"
+                  />
+                ) : previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt={fileName || "Vista previa de palma"}
+                    className="visor__imagen"
+                  />
+                ) : (
+                  <span style={{ color: "var(--texto-suave)", fontSize: "0.86rem", textAlign: "center", maxWidth: "28ch" }}>
+                    {t.previewEmpty}
+                  </span>
+                )}
               </div>
             </div>
-          </section>
-        )}
+          </div>
+        </section>
 
-        <footer className="card-footer">
-          <span className="status-indicator">
-            <span className="animate-pulse" />
-            {loading ? t.statusAnalyzing : t.statusReady}
-          </span>
-        </footer>
-      </main>
+        {/* Tabla de resultados */}
+        <section className="tarjeta">
+          <div className="tarjeta__cabecera">
+            <span>{t.tableTitle}</span>
+            <span className="etiqueta etiqueta--neutra">
+              {history.length}
+            </span>
+          </div>
 
-      <div className="preferences-dock" aria-label="Preferencias">
+          <div className="tabla-contenedor">
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th>{t.colFile}</th>
+                  <th>{t.colSubject}</th>
+                  <th>{t.colConfidence}</th>
+                  <th>{t.colLatency}</th>
+                  <th>{t.colMode}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      style={{ color: "var(--texto-suave)", textAlign: "center" }}
+                    >
+                      {t.emptyTable}
+                    </td>
+                  </tr>
+                ) : (
+                  history.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.archivo}</td>
+                      <td>
+                        <strong>{item.sujeto}</strong>
+                      </td>
+                      <td className="num">
+                        {item.confianza > 0
+                          ? `${item.confianza.toFixed(2)}%`
+                          : "—"}
+                      </td>
+                      <td className="num">{item.latenciaSeg.toFixed(2)} s</td>
+                      <td>
+                        <span
+                          className={`etiqueta ${
+                            item.modo === "Demo local" ? "etiqueta--neutra" : ""
+                          }`}
+                        >
+                          {item.modo}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Dock flotante de idioma y tema */}
+      <div className="dock" role="group" aria-label="Preferencias">
         <button
           type="button"
-          className="dock-btn"
-          onClick={() => setLang(lang === "es" ? "en" : "es")}
+          aria-pressed={lang === "es"}
+          onClick={() => setLang("es")}
         >
-          {lang.toUpperCase()}
+          ES
         </button>
         <button
           type="button"
-          className="dock-btn"
+          aria-pressed={lang === "en"}
+          onClick={() => setLang("en")}
+        >
+          EN
+        </button>
+        <button
+          type="button"
+          aria-pressed={theme === "dark"}
+          title="Cambiar tema"
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
         >
-          {theme === "dark" ? "☀" : "☾"}
+          ◐
         </button>
       </div>
     </div>
@@ -305,4 +504,3 @@ export function App() {
 }
 
 export default App;
-
